@@ -80,6 +80,10 @@ const TEMP_HIDDEN_TEST_USERNAMES = new Set(['test_loaia', 'test_loaib', 'test_lo
 
 // Employees rolled into a separate "phụ" total instead of the main payroll sum.
 const SECONDARY_TOTAL_USERNAMES = new Set(['ptuan', 'chinuong', 'chioanh', 'ghan']);
+// From the Oct 24 – Nov 22 2026 period on, only these two are paid in cash and
+// kept out of the main sum (shown as "Tiền mặt"); ptuan and ghan join the main sum.
+const CASH_TOTAL_FROM = '2026-10-24';
+const CASH_TOTAL_USERNAMES = new Set(['chioanh', 'chinuong']);
 
 // Department-based employee pages component
 interface DepartmentEmployeePagesProps {
@@ -89,9 +93,10 @@ interface DepartmentEmployeePagesProps {
   publishedTotals: Map<string, { total: number; deposit: number }>;
   selectedIds: Set<string>;
   onToggleSelect: (userId: string) => void;
+  periodStart?: string;
 }
 
-function DepartmentEmployeePages({ employees, onSelectEmployee, pendingCounts, publishedTotals, selectedIds, onToggleSelect }: DepartmentEmployeePagesProps) {
+function DepartmentEmployeePages({ employees, onSelectEmployee, pendingCounts, publishedTotals, selectedIds, onToggleSelect, periodStart }: DepartmentEmployeePagesProps) {
   const [currentPage, setCurrentPage] = useState(0);
   const [dragStartX, setDragStartX] = useState(0);
 
@@ -261,6 +266,8 @@ function DepartmentEmployeePages({ employees, onSelectEmployee, pendingCounts, p
 
       {/* Payroll totals: main sum (excluded users in a separate "phụ" sum) */}
       {(() => {
+        const isCash = !!periodStart && periodStart >= CASH_TOTAL_FROM;
+        const secondaryUsernames = isCash ? CASH_TOTAL_USERNAMES : SECONDARY_TOTAL_USERNAMES;
         let mainTotal = 0;
         let mainDeposit = 0;
         let secondaryTotal = 0;
@@ -271,7 +278,7 @@ function DepartmentEmployeePages({ employees, onSelectEmployee, pendingCounts, p
           if (!record || record.total <= 0) continue;
           const t = record.total;
           const d = record.deposit || 0;
-          if (SECONDARY_TOTAL_USERNAMES.has((emp.username || '').toLowerCase())) {
+          if (secondaryUsernames.has((emp.username || '').toLowerCase())) {
             secondaryTotal += t;
             secondaryDeposit += d;
             secondaryCount += 1;
@@ -303,7 +310,7 @@ function DepartmentEmployeePages({ employees, onSelectEmployee, pendingCounts, p
             {secondaryCount > 0 && (
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-muted-foreground">
-                  Phụ ({Array.from(SECONDARY_TOTAL_USERNAMES).join(', ')})
+                  {isCash ? 'Tiền mặt' : 'Phụ'} ({Array.from(secondaryUsernames).join(', ')})
                 </span>
                 <span className="text-[13px] font-semibold text-accent tabular-nums">
                   {formatVND(secondaryTotal).replace(' đ', '')}đ
@@ -313,7 +320,7 @@ function DepartmentEmployeePages({ employees, onSelectEmployee, pendingCounts, p
             {secondaryDeposit > 0 && (
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-muted-foreground">
-                  Phụ chuyển khoản
+                  {isCash ? 'Tiền mặt còn trả' : 'Phụ chuyển khoản'}
                 </span>
                 <span className="text-[13px] font-semibold text-emerald-400/70 tabular-nums">
                   {formatVND(secondaryTransfer).replace(' đ', '')}đ
@@ -1455,6 +1462,7 @@ export default function SalaryAdmin() {
             onSelectEmployee={setSelectedEmployee}
             pendingCounts={pendingCounts}
             publishedTotals={publishedTotals}
+            periodStart={selectedPeriod?.start_date}
             selectedIds={selectedIds}
             onToggleSelect={(userId) => {
               setSelectedIds(prev => {
